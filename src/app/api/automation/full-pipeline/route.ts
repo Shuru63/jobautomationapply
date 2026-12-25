@@ -21,6 +21,7 @@ import type { ScrapedJob } from "@/lib/browser/career-agent";
 import { submitApplication } from "@/lib/browser/apply-bot";
 import { generateResumePDF } from "@/lib/documents/resume-pdf";
 import { discoverCompanyContacts } from "@/lib/outreach/company-discovery";
+import { fetchAllPublicAggregators } from "@/lib/job-discovery/aggregators";
 // ──────────────────────────────────────────────────────────────────────────────
 // POST /api/automation/full-pipeline
 // Kicks off the complete end-to-end job search + apply automation
@@ -191,6 +192,17 @@ async function runFullPipeline({
 
   await log("info", `📦 AI discovered ${discoveredJobs.length} job leads`);
 
+  await db
+    .update(automationRuns)
+    .set({
+      result: {
+        jobsFound: discoveredJobs.length,
+        resumesGenerated: 0,
+        applicationsSubmitted: 0,
+      },
+    })
+    .where(eq(automationRuns.id, runId));
+
 
 
   await log("info", `📦 Total discovered: ${discoveredJobs.length} job opportunities`);
@@ -242,7 +254,49 @@ async function runFullPipeline({
       await log("info", `📈 ATS Score: ${matchResult.score}% | Matched: ${matchResult.matchedSkills.slice(0,3).join(", ")}`);
 
       if (matchResult.score < minMatchScore) {
-        await log("warn", `⏭️ Skipping "${jobLead.title}" — score ${matchResult.score}% below threshold ${minMatchScore}%`);
+        const titleLower = jobLead.title.toLowerCase();
+        const isTechRole = /software|developer|engineer|devops|sre|cloud|platform|ai\b|ml\b|machine learning|data|backend|frontend|full[\s-]?stack|web|mobile|qa\b|security|python|node|react|django|fastapi|golang|java\b|typescript|javascript/.test(titleLower);
+
+        if (matchResult.score >= 50 && isTechRole) {
+          // Save relevant 50%+ tech roles for future review / outreach
+          let savedCompanyId: string | null = null;
+          const existingLowCompany = await db.query.companies.findFirst({ where: eq(companies.name, jobLead.company) });
+          if (existingLowCompany) {
+            savedCompanyId = existingLowCompany.id;
+          } else {
+            savedCompanyId = crypto.randomUUID();
+            await db.insert(companies).values({ id: savedCompanyId, name: jobLead.company, websiteUrl: jobLead.companyUrl || null });
+          }
+          const savedJobId = crypto.randomUUID();
+          await db.insert(jobs).values({
+            id: savedJobId,
+            companyId: savedCompanyId,
+            title: jobLead.title,
+            description: jobLead.description,
+            location: jobLead.location,
+            remoteType: jobLead.isRemote ? "remote" : undefined,
+            source: "career_page",
+            sourceUrl: jobLead.applyUrl || null,
+            isActive: true,
+            notes: `Saved for future review (ATS score ${matchResult.score}% < threshold ${minMatchScore}%)`,
+          });
+          await db.insert(jobMatches).values({
+            id: crypto.randomUUID(),
+            candidateId,
+            jobId: savedJobId,
+            overallScore: matchResult.score,
+            rating: matchResult.score >= 55 ? "good" : "fair",
+            matchedSkills: matchResult.matchedSkills,
+            missingSkills: matchResult.missingSkills,
+            atsKeywords: matchResult.atsKeywords,
+            reasoning: matchResult.reasoning,
+            recommendApplication: false,
+            analyzedAt: new Date(),
+          });
+          await log("warn", `📁 Saved "${jobLead.title}" @ ${jobLead.company} for future review (score ${matchResult.score}% < ${minMatchScore}%)`);
+        } else {
+          await log("warn", `⏭️ Skipping "${jobLead.title}" — ${!isTechRole ? "non-tech domain" : `score ${matchResult.score}% below 50%`}`);
+        }
         continue;
       }
 
@@ -524,11 +578,18 @@ async function discoverJobsWithAI({ searchTitles, locations, remoteOnly, skillNa
   ];
 
   const allJobs: any[] = [];
+
+  // Pull live jobs from massive public aggregators (Remotive, Arbeitnow, RemoteOK)
+  const aggregatorJobs = await fetchAllPublicAggregators(searchTitles);
+  if (aggregatorJobs.length > 0) {
+    allJobs.push(...aggregatorJobs);
+    await log("info", `🌐 Aggregators found ${aggregatorJobs.length} live jobs across Remotive, Arbeitnow & RemoteOK`);
+  }
   
   // Shuffle to randomize companies searched each time
   realCompanies.sort(() => Math.random() - 0.5);
 
-  for (const company of realCompanies.slice(0, 4)) {
+  for (const company of realCompanies.slice(0, 10)) {
     try {
       await log("info", `🔎 Scraping live jobs directly from ${company.name}...`);
       const scraperType = company.url.includes("greenhouse.io") ? "greenhouse" : "lever";

@@ -68,6 +68,43 @@ function getCandidateUrls(baseUrl: URL): string[] {
   );
 }
 
+async function fetchHunterDomainEmails(
+  domain: string
+): Promise<Array<{ email: string; contactType: string; confidenceScore: number; sourceUrl: string }>> {
+  const apiKey = process.env.HUNTER_API_KEY;
+  if (!apiKey) return [];
+  try {
+    const url = `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&api_key=${encodeURIComponent(apiKey)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { cache: "no-store", signal: controller.signal });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const emails: Array<Record<string, unknown>> = Array.isArray(data?.data?.emails)
+        ? data.data.emails
+        : [];
+      return emails
+        .map((e) => {
+          const email = String(e.value || "").trim().toLowerCase();
+          if (!email) return null;
+          return {
+            email,
+            contactType: classifyContactEmail(email),
+            confidenceScore: typeof e.confidence === "number" ? e.confidence : 70,
+            sourceUrl: `https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}`,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+        .slice(0, 10);
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return [];
+  }
+}
+
 export type DiscoveryResult = {
   companyId: string;
   companyName: string;
@@ -133,6 +170,20 @@ export async function discoverCompanyContacts(params: {
         continue;
       } finally {
         clearTimeout(timer);
+      }
+    }
+
+    // Optional enrichment via Hunter.io if HUNTER_API_KEY is configured
+    const domain = safeUrl.hostname.replace(/^www\./, "");
+    const hunterEmails = await fetchHunterDomainEmails(domain);
+    for (const h of hunterEmails) {
+      if (!foundMap.has(h.email)) {
+        foundMap.set(h.email, {
+          email: h.email,
+          sourceUrl: h.sourceUrl,
+          phone: null,
+          contactType: h.contactType,
+        });
       }
     }
 

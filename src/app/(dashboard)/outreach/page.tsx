@@ -38,7 +38,40 @@ export default function OutreachPage() {
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
   const [draft, setDraft] = useState<GeneratedDraft | null>(null);
   const [loading, setLoading] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
+  const [discoverySummary, setDiscoverySummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  async function refreshContacts() {
+    const res = await fetch("/api/outreach/contacts");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data.contacts)) {
+      setContacts(data.contacts);
+    }
+  }
+
+  async function handleDiscoverAll() {
+    setError(null);
+    setDiscoverySummary(null);
+    setDiscovering(true);
+    try {
+      const res = await fetch("/api/outreach/discover-all", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Auto-discovery failed");
+      } else {
+        setDiscoverySummary(
+          `Scanned ${data.companiesScanned} companies — found ${data.emailsFound} public email(s), saved ${data.contactsSaved} new contact(s).`
+        );
+        await refreshContacts();
+      }
+    } catch {
+      setError("Network error during auto-discovery.");
+    } finally {
+      setDiscovering(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -122,11 +155,24 @@ export default function OutreachPage() {
 
       {/* Discovered HR Contacts from Pipeline */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900">
             Discovered Public HR Contacts ({contacts.length})
           </h2>
+          <button
+            type="button"
+            onClick={handleDiscoverAll}
+            disabled={discovering}
+            className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {discovering ? "Scanning Companies..." : "Auto-Discover All HR Contacts"}
+          </button>
         </div>
+        {discoverySummary && (
+          <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            {discoverySummary}
+          </p>
+        )}
         {contacts.length === 0 ? (
           <p className="text-sm text-slate-500">
             No contacts discovered yet. Run the Auto-Apply Pipeline to automatically scan matched
