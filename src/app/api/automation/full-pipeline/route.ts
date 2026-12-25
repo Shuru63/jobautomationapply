@@ -107,15 +107,31 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ run });
   }
 
-  // Return recent pipeline runs
-  const runs = await db.query.automationRuns.findMany({
+  // Auto-mark stale "running" runs (>15 min old, e.g. killed by server restart) as failed
+  const staleCutoff = new Date(Date.now() - 15 * 60 * 1000);
+  const recentRuns = await db.query.automationRuns.findMany({
     where: and(eq(automationRuns.candidateId, user.profileId), eq(automationRuns.type, "full_pipeline")),
     with: { events: { orderBy: [desc(automationEvents.createdAt)], limit: 5 } },
     orderBy: [desc(automationRuns.createdAt)],
     limit: 20,
   });
 
-  return NextResponse.json({ runs });
+  for (const r of recentRuns) {
+    if (r.status === "running" && r.startedAt && new Date(r.startedAt) < staleCutoff) {
+      await db
+        .update(automationRuns)
+        .set({
+          status: "failed",
+          completedAt: new Date(),
+          error: "Pipeline was interrupted by a server restart or timed out.",
+        })
+        .where(eq(automationRuns.id, r.id));
+      r.status = "failed";
+      r.completedAt = new Date();
+    }
+  }
+
+  return NextResponse.json({ runs: recentRuns });
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
