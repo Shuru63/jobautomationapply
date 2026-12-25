@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect, useCallback } from "react";
 
@@ -70,10 +71,10 @@ export default function InterviewsPage() {
         setExpandedPrep(interviewId);
       } else {
         const data = await res.json();
-        alert(data.error || "Failed to generate interview preparation");
+        popupToast(data.error || "Failed to generate interview preparation");
       }
     } catch {
-      alert("Failed to generate interview preparation");
+      popupToast("Failed to generate interview preparation");
     } finally {
       setGeneratingPrep(null);
     }

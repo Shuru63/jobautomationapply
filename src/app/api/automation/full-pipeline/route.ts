@@ -20,6 +20,7 @@ import { createScraper } from "@/lib/browser/career-agent";
 import type { ScrapedJob } from "@/lib/browser/career-agent";
 import { submitApplication } from "@/lib/browser/apply-bot";
 import { generateResumePDF } from "@/lib/documents/resume-pdf";
+import { discoverCompanyContacts } from "@/lib/outreach/company-discovery";
 // ──────────────────────────────────────────────────────────────────────────────
 // POST /api/automation/full-pipeline
 // Kicks off the complete end-to-end job search + apply automation
@@ -253,6 +254,25 @@ async function runFullPipeline({
         notes: jobLead.sourceLabel ? `Found via: ${jobLead.jobPortal} — ${jobLead.sourceLabel}` : `Found via: AI-powered job search`,
       });
       await log("info", `📌 Job saved [${jobLead.jobPortal || "AI Search"}]: "${jobLead.title}" @ ${jobLead.company}`);
+
+      // ── 3b-ii: Non-blocking SSRF-safe HR contact discovery ──
+      if (jobLead.companyUrl) {
+        discoverCompanyContacts({
+          candidateId,
+          companyId,
+          companyName: jobLead.company,
+          websiteUrl: jobLead.companyUrl,
+        })
+          .then((res) => {
+            if (res.contactsSaved > 0) {
+              return log("info", `📇 Discovered ${res.contactsSaved} public contact(s) for ${jobLead.company}`);
+            }
+            if (res.error) {
+              return log("warn", `ℹ️ Contact discovery skipped for ${jobLead.company}: ${res.error}`);
+            }
+          })
+          .catch(() => {});
+      }
 
       // ── 3c: Save job match record ──
       await db.insert(jobMatches).values({

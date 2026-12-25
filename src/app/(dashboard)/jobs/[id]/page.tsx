@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -80,10 +81,10 @@ export default function JobDetailPage() {
         fetchJob();
       } else {
         const data = await res.json();
-        alert(data.error || "Analysis failed. Make sure GROQ_API_KEY is set.");
+        popupToast(data.error || "Analysis failed. Make sure GROQ_API_KEY is set.");
       }
     } catch {
-      alert("Analysis failed");
+      popupToast("Analysis failed");
     } finally {
       setAnalyzing(false);
     }
@@ -102,7 +103,7 @@ export default function JobDetailPage() {
         router.push(`/applications/${data.id}`);
       } else {
         const data = await res.json();
-        alert(data.error || "Failed to create application");
+        popupToast(data.error || "Failed to create application");
       }
     } finally {
       setCreatingApp(false);
@@ -119,11 +120,11 @@ export default function JobDetailPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        alert(`Resume generated: ${data.title}`);
+        popupToast(`Resume generated: ${data.title}`, "success");
         router.push(`/resumes/${data.id}`);
       } else {
         const data = await res.json();
-        alert(data.error || "Resume generation failed. Make sure GROQ_API_KEY is set.");
+        popupToast(data.error || "Resume generation failed. Make sure GROQ_API_KEY is set.");
       }
     } finally {
       setGeneratingResume(false);

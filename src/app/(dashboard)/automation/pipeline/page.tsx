@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
@@ -111,10 +112,10 @@ export default function AutomationPipelinePage() {
         setActiveRunId(data.runId);
         setRun(null);
       } else {
-        alert("Failed to start pipeline");
+        popupToast("Failed to start pipeline");
       }
     } catch (err) {
-      alert("Error starting pipeline");
+      popupToast("Error starting pipeline");
     } finally {
       setIsStarting(false);
     }

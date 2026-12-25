@@ -6,6 +6,12 @@ import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "job-agent-token";
+const AUTH_CACHE_TTL_MS = 60_000;
+const authUserCache = new Map<string, { user: AuthUser; expiresAt: number }>();
+
+export function invalidateUserCache(userId: string): void {
+  authUserCache.delete(userId);
+}
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -79,23 +85,36 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   const payload = verifyToken(token);
   if (!payload) return null;
 
-  const user = await db.query.users.findFirst({
-    where: eq(users.id, payload.userId),
-  });
+  const cached = authUserCache.get(payload.userId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.user;
+  }
 
-  if (!user || !user.isActive) return null;
+  // Parallel lookup avoids two sequential cross-region round-trips
+  const [user, profile] = await Promise.all([
+    db.query.users.findFirst({ where: eq(users.id, payload.userId) }),
+    db.query.candidateProfiles.findFirst({ where: eq(candidateProfiles.userId, payload.userId) }),
+  ]);
 
-  const profile = await db.query.candidateProfiles.findFirst({
-    where: eq(candidateProfiles.userId, user.id),
-  });
+  if (!user || !user.isActive) {
+    authUserCache.delete(payload.userId);
+    return null;
+  }
 
-  return {
+  const authUser: AuthUser = {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
     role: user.role,
     profileId: profile?.id ?? null,
   };
+
+  authUserCache.set(payload.userId, {
+    user: authUser,
+    expiresAt: Date.now() + AUTH_CACHE_TTL_MS,
+  });
+
+  return authUser;
 }
 
 export async function requireAuth(): Promise<AuthUser> {

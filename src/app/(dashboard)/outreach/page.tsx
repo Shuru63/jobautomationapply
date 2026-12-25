@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type VerifyResult = {
   email: string;
@@ -15,6 +15,18 @@ type GeneratedDraft = {
   provider: string;
 };
 
+type DiscoveredContact = {
+  id: string;
+  companyName: string;
+  contactType: string | null;
+  email: string;
+  phone: string | null;
+  sourceUrl: string | null;
+  verificationStatus: string;
+  confidenceScore: number | null;
+  discoveredAt: string;
+};
+
 export default function OutreachPage() {
   const [companyName, setCompanyName] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
@@ -22,10 +34,30 @@ export default function OutreachPage() {
   const [sourceUrl, setSourceUrl] = useState("");
   const [jobDescription, setJobDescription] = useState("");
 
+  const [contacts, setContacts] = useState<DiscoveredContact[]>([]);
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
   const [draft, setDraft] = useState<GeneratedDraft | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/outreach/contacts");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.contacts)) {
+          setContacts(data.contacts);
+        }
+      } catch {
+        // non-blocking
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleVerify() {
     setError(null);
@@ -78,16 +110,96 @@ export default function OutreachPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-3 sm:p-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">HR &amp; Company Outreach Studio</h1>
         <p className="text-sm text-slate-500">
-          Verify public recruitment emails and generate JD-tailored emails using your real profile,
-          projects, portfolio, GitHub, and LinkedIn links via Groq AI.
+          Review automatically discovered public HR contacts, verify emails (syntax + MX), and
+          generate JD-tailored emails using your real profile, projects, portfolio, GitHub, and
+          LinkedIn links via Groq AI.
         </p>
       </div>
 
-      <form onSubmit={handleGenerate} className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      {/* Discovered HR Contacts from Pipeline */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">
+            Discovered Public HR Contacts ({contacts.length})
+          </h2>
+        </div>
+        {contacts.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            No contacts discovered yet. Run the Auto-Apply Pipeline to automatically scan matched
+            company websites, or enter a public HR email below.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="py-2 pr-3">Company</th>
+                  <th className="py-2 pr-3">Type</th>
+                  <th className="py-2 pr-3">Email</th>
+                  <th className="py-2 pr-3">Phone</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3">Source</th>
+                  <th className="py-2">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {contacts.map((c) => (
+                  <tr key={c.id}>
+                    <td className="py-2 pr-3 font-medium text-slate-900">{c.companyName}</td>
+                    <td className="py-2 pr-3 capitalize text-slate-600">
+                      {(c.contactType || "general").replace(/_/g, " ")}
+                    </td>
+                    <td className="py-2 pr-3 text-slate-800">{c.email}</td>
+                    <td className="py-2 pr-3 text-slate-600">{c.phone || "—"}</td>
+                    <td className="py-2 pr-3">
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                        {c.verificationStatus} ({c.confidenceScore ?? 0}%)
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3">
+                      {c.sourceUrl ? (
+                        <a
+                          href={c.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-indigo-600 hover:underline"
+                        >
+                          Source
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="py-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompanyName(c.companyName);
+                          setRecipientEmail(c.email);
+                          setSourceUrl(c.sourceUrl || "");
+                        }}
+                        className="rounded border border-indigo-200 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                      >
+                        Use
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Email Verifier + Generator */}
+      <form
+        onSubmit={handleGenerate}
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm"
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <input
             required
@@ -159,10 +271,12 @@ export default function OutreachPage() {
       </form>
 
       {draft && (
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900">Generated Draft (Review Before Sending)</h2>
-            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Generated Draft (Review Before Sending)
+            </h2>
+            <span className="rounded bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
               Provider: {draft.provider}
             </span>
           </div>

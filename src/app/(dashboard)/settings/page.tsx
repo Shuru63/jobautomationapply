@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect } from "react";
 
@@ -60,7 +61,7 @@ export default function SettingsPage() {
         }
       }
     } catch {
-      alert("Invalid JSON config");
+      popupToast("Invalid JSON config");
     }
   };
 

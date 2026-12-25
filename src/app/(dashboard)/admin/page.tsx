@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -66,10 +67,10 @@ export default function AdminDashboardPage() {
       if (res.ok) {
         fetchUsers(pagination.page, search);
       } else {
-        alert("Failed to update user.");
+        popupToast("Failed to update user.");
       }
     } catch {
-      alert("Error updating user.");
+      popupToast("Error updating user.");
     }
   };
 

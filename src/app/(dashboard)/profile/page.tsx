@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect, useCallback } from "react";
 
@@ -215,10 +216,10 @@ export default function ProfilePage() {
         fetchProfile();
       } else {
         const data = await res.json();
-        alert(data.error || "CV upload failed");
+        popupToast(data.error || "CV upload failed");
       }
     } catch {
-      alert("CV upload failed");
+      popupToast("CV upload failed");
     } finally {
       setCvUploading(false);
     }
@@ -1227,8 +1228,9 @@ export default function ProfilePage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Min Salary (₹ LPA)</label>
               <input
                 type="number"
-                value={preferencesForm.expectedSalaryMin}
-                onChange={(e) => setPreferencesForm({ ...preferencesForm, expectedSalaryMin: parseInt(e.target.value) || 0 })}
+                placeholder="e.g. 6"
+                value={preferencesForm.expectedSalaryMin === 0 ? "" : preferencesForm.expectedSalaryMin}
+                onChange={(e) => setPreferencesForm({ ...preferencesForm, expectedSalaryMin: e.target.value === "" ? 0 : parseInt(e.target.value, 10) || 0 })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
               />
             </div>
@@ -1236,8 +1238,9 @@ export default function ProfilePage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Max Salary (₹ LPA)</label>
               <input
                 type="number"
-                value={preferencesForm.expectedSalaryMax}
-                onChange={(e) => setPreferencesForm({ ...preferencesForm, expectedSalaryMax: parseInt(e.target.value) || 0 })}
+                placeholder="e.g. 12"
+                value={preferencesForm.expectedSalaryMax === 0 ? "" : preferencesForm.expectedSalaryMax}
+                onChange={(e) => setPreferencesForm({ ...preferencesForm, expectedSalaryMax: e.target.value === "" ? 0 : parseInt(e.target.value, 10) || 0 })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
               />
             </div>

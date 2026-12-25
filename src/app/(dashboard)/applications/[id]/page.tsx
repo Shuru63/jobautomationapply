@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ export default function ApplicationDetailPage() {
         fetchApplication();
       } else {
         const data = await res.json();
-        alert(data.error || "Failed to generate cover letter");
+        popupToast(data.error || "Failed to generate cover letter");
       }
     } finally {
       setGeneratingCover(false);
@@ -331,11 +332,11 @@ export default function ApplicationDetailPage() {
                   });
                   const data = await res.json();
                   if (data.result?.status === "captcha_paused") {
-                    alert("CAPTCHA detected! Manual intervention required. Check the screenshot in the application.");
+                    popupToast("CAPTCHA detected! Manual intervention required. Check the screenshot in the application.");
                   } else if (data.result?.success) {
-                    alert("Application form filled! Review and approve for submission.");
+                    popupToast("Application form filled! Review and approve for submission.", "success");
                   } else {
-                    alert(data.error || data.result?.failureReason || "Preparation completed with issues.");
+                    popupToast(data.error || data.result?.failureReason || "Preparation completed with issues.");
                   }
                   fetchApplication();
                 }}
@@ -353,9 +354,9 @@ export default function ApplicationDetailPage() {
                   });
                   const data = await res.json();
                   if (data.result?.success) {
-                    alert("Application submitted successfully!");
+                    popupToast("Application submitted successfully!", "success");
                   } else {
-                    alert(data.error || data.result?.failureReason || "Submission had issues.");
+                    popupToast(data.error || data.result?.failureReason || "Submission had issues.");
                   }
                   fetchApplication();
                 }}

@@ -44,7 +44,7 @@ export class GreenhouseScraper implements CareerPageScraper {
     // Use Greenhouse Job Board API
     const apiUrl = `https://boards-api.greenhouse.io/v1/boards/${boardToken}/jobs?content=true`;
     try {
-      const res = await fetch(apiUrl, { next: { revalidate: 3600 } });
+      const res = await fetch(apiUrl, { cache: "no-store" });
       if (!res.ok) return [];
       const data = await res.json();
       return (data.jobs || []).map((job: Record<string, unknown>) => ({
@@ -71,7 +71,7 @@ export class LeverScraper implements CareerPageScraper {
 
     const apiUrl = `https://api.lever.co/v0/postings/${company}?mode=json`;
     try {
-      const res = await fetch(apiUrl, { next: { revalidate: 3600 } });
+      const res = await fetch(apiUrl, { cache: "no-store" });
       if (!res.ok) return [];
       const data = await res.json();
       return (Array.isArray(data) ? data : []).map((job: Record<string, unknown>) => ({

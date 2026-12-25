@@ -1,4 +1,5 @@
 "use client";
+import { popupToast } from "@/components/ui/toast-provider";
 
 import { useState, useEffect } from "react";
 
@@ -13,6 +14,46 @@ export default function ResumesPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [selected, setSelected] = useState<Resume | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSummary, setEditSummary] = useState("");
+  const [editSkills, setEditSkills] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const openResume = (r: Resume) => {
+    setSelected(r);
+    setEditTitle(r.title);
+    setEditSummary(r.content?.summary || "");
+    setEditSkills((r.content?.skills || []).join(", "));
+  };
+
+  const saveResume = async () => {
+    if (!selected) return;
+    setSaving(true);
+    try {
+      const updatedContent = {
+        ...(selected.content || {}),
+        summary: editSummary,
+        skills: editSkills.split(",").map((s) => s.trim()).filter(Boolean),
+      };
+      const res = await fetch(`/api/resumes/${selected.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: editTitle.trim() || selected.title, content: updatedContent }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        popupToast(d.error || "Failed to save resume", "error");
+        return;
+      }
+      popupToast("Resume saved successfully!", "success");
+      setSelected(null);
+      fetchResumes();
+    } catch {
+      popupToast("Network error while saving resume", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const fetchResumes = async () => {
     try { const r = await fetch("/api/resumes"); if (r.ok) { const d = await r.json(); setResumes(d.resumes); } } catch {} finally { setLoading(false); }
@@ -26,7 +67,7 @@ export default function ResumesPage() {
     setGenerating(true);
     try {
       const r = await fetch("/api/ai/generate-resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: "master" }) });
-      if (r.ok) { fetchResumes(); } else { const d = await r.json(); alert(d.error || "Generation failed"); }
+      if (r.ok) { fetchResumes(); } else { const d = await r.json(); popupToast(d.error || "Generation failed"); }
     } finally { setGenerating(false); }
   };
 
@@ -54,7 +95,7 @@ export default function ResumesPage() {
       ) : (
         <div className="bg-white border border-[var(--color-border)]">
           {resumes.map((r, idx) => (
-            <div key={r.id} onClick={() => setSelected(r)}
+            <div key={r.id} onClick={() => openResume(r)}
               className={`px-5 py-4 cursor-pointer hover:bg-[var(--color-surface-secondary)] ${idx > 0 ? "border-t border-[var(--color-border)]" : ""}`}>
               <div className="flex items-start justify-between">
                 <div>
@@ -82,12 +123,12 @@ export default function ResumesPage() {
         </div>
       )}
 
-      {selected && selected.content && (
+      {selected && (
         <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
-          <div className="bg-white border border-[var(--color-border)] max-w-3xl w-full max-h-[85vh] overflow-y-auto p-8" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start justify-between mb-6">
+          <div className="bg-white border border-[var(--color-border)] max-w-3xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-medium text-[var(--color-text-primary)]">{selected.title}</h2>
+                <h2 className="text-lg font-medium text-[var(--color-text-primary)]">Edit Resume</h2>
                 <div className="flex gap-2 mt-2">
                   <a href={`/api/resumes/${selected.id}/export?format=pdf`} className="px-3 py-1.5 text-xs font-medium border border-[var(--color-border)] text-[var(--color-text-secondary)] no-underline">Download PDF</a>
                   <a href={`/api/resumes/${selected.id}/export?format=docx`} className="px-3 py-1.5 text-xs font-medium border border-[var(--color-border)] text-[var(--color-text-secondary)] no-underline">Download DOCX</a>
@@ -95,14 +136,31 @@ export default function ResumesPage() {
               </div>
               <button onClick={() => setSelected(null)} className="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] text-lg">×</button>
             </div>
-            {selected.content.summary && <p className="text-sm text-[var(--color-text-secondary)] mb-4">{selected.content.summary}</p>}
-            {selected.content.skills && selected.content.skills.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {selected.content.skills.map((s, i) => (
-                  <span key={i} className="text-xs px-2 py-0.5 bg-[var(--color-surface-tertiary)] text-[var(--color-text-secondary)]">{s}</span>
-                ))}
-              </div>
-            )}
+            <div>
+              <label className="block text-xs font-medium text-neutral-600 mb-1">Title</label>
+              <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[var(--color-border)]" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-600 mb-1">Summary</label>
+              <textarea rows={5} value={editSummary} onChange={(e) => setEditSummary(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[var(--color-border)]" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-neutral-600 mb-1">Skills (comma separated)</label>
+              <textarea rows={2} value={editSkills} onChange={(e) => setEditSkills(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[var(--color-border)]" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setSelected(null)}
+                className="px-4 py-2 text-sm border border-[var(--color-border)] text-[var(--color-text-secondary)]">
+                Cancel
+              </button>
+              <button type="button" onClick={saveResume} disabled={saving}
+                className="px-4 py-2 text-sm font-medium bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50">
+                {saving ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
           </div>
         </div>
       )}
