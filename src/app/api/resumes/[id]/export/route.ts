@@ -51,7 +51,7 @@ export async function GET(
       return new NextResponse(new Uint8Array(buffer), {
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="${resume.title.replace(/[^a-zA-Z0-9]/g, "_")}.pdf"`,
+          "Content-Disposition": `${request.nextUrl.searchParams.get("inline") === "1" ? "inline" : "attachment"}; filename="${resume.title.replace(/[^a-zA-Z0-9]/g, "_")}.pdf"`,
         },
       });
     }

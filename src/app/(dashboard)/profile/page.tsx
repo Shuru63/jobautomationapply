@@ -1260,8 +1260,8 @@ export default function ProfilePage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Max Daily Applications</label>
               <input
                 type="number"
-                value={preferencesForm.maxDailyApplications}
-                onChange={(e) => setPreferencesForm({ ...preferencesForm, maxDailyApplications: parseInt(e.target.value) || 10 })}
+                value={preferencesForm.maxDailyApplications === 0 ? "" : preferencesForm.maxDailyApplications}
+                onChange={(e) => setPreferencesForm({ ...preferencesForm, maxDailyApplications: e.target.value === "" ? 0 : parseInt(e.target.value, 10) || 0 })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none"
               />
             </div>

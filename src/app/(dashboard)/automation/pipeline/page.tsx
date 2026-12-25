@@ -171,12 +171,12 @@ export default function AutomationPipelinePage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-neutral-700 mb-1">Max Applications</label>
-              <input type="number" min={1} max={50} value={maxApplications} onChange={(e) => setMaxApplications(Number(e.target.value))}
+              <input type="number" min={1} max={50} placeholder="10" value={maxApplications === 0 ? "" : maxApplications} onChange={(e) => setMaxApplications(e.target.value === "" ? 0 : Number(e.target.value))}
                 className="w-full px-4 py-2.5 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-neutral-50" />
             </div>
             <div>
               <label className="block text-sm font-medium text-neutral-700 mb-1">Min ATS Score (%)</label>
-              <input type="number" min={30} max={100} value={minMatchScore} onChange={(e) => setMinMatchScore(Number(e.target.value))}
+              <input type="number" min={30} max={100} placeholder="77" value={minMatchScore === 0 ? "" : minMatchScore} onChange={(e) => setMinMatchScore(e.target.value === "" ? 0 : Number(e.target.value))}
                 className="w-full px-4 py-2.5 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-neutral-50" />
             </div>
           </div>

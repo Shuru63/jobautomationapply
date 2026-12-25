@@ -129,7 +129,8 @@ export default function ResumesPage() {
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-lg font-medium text-[var(--color-text-primary)]">Edit Resume</h2>
-                <div className="flex gap-2 mt-2">
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <a href={`/api/resumes/${selected.id}/export?format=pdf&inline=1`} target="_blank" rel="noreferrer" className="px-3 py-1.5 text-xs font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 no-underline">Preview PDF</a>
                   <a href={`/api/resumes/${selected.id}/export?format=pdf`} className="px-3 py-1.5 text-xs font-medium border border-[var(--color-border)] text-[var(--color-text-secondary)] no-underline">Download PDF</a>
                   <a href={`/api/resumes/${selected.id}/export?format=docx`} className="px-3 py-1.5 text-xs font-medium border border-[var(--color-border)] text-[var(--color-text-secondary)] no-underline">Download DOCX</a>
                 </div>
