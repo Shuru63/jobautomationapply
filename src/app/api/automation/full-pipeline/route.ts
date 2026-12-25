@@ -181,7 +181,7 @@ async function runFullPipeline({
   let applicationsSubmitted = 0;
   let resumesGenerated = 0;
 
-  // Free tier = 5 req/min for gemini-2.5-flash. Each job = 2 calls (match + resume).
+  // Throttle between jobs to stay safely within Groq API rate limits.
   // Wait 15s between jobs to stay safely within rate limits.
   const JOB_DELAY_MS = 15_000;
 

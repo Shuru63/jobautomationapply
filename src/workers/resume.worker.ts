@@ -125,7 +125,7 @@ export function startResumeWorker() {
         jobId,
         input: { template },
         output: { resumeId },
-        model: "gemini-2.5-flash",
+        model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
       });
 
       if (runId) {

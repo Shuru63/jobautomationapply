@@ -19,9 +19,9 @@ export async function POST(request: NextRequest) {
   }
 
   // Check for API key
-  if (!process.env.GEMINI_API_KEY) {
+  if (!process.env.GROQ_API_KEY) {
     return NextResponse.json(
-      { error: "GEMINI_API_KEY is not configured" },
+      { error: "GROQ_API_KEY is not configured" },
       { status: 500 }
     );
   }
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
       jobId,
       input: { candidateProfile: user.fullName, jobTitle: job.title },
       output: result,
-      model: "gemini-2.5-flash",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
     });
 
     return NextResponse.json({ match: result });

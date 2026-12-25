@@ -1007,3 +1007,205 @@ export const aiGenerationsRelations = relations(aiGenerations, ({ one }) => ({
     references: [candidateProfiles.id],
   }),
 }));
+
+
+// ─── HR & COMPANY OUTREACH ───────────────────────────────────────────────────
+
+export const emailVerificationStatusEnum = pgEnum("email_verification_status", [
+  "publicly_listed",
+  "domain_valid",
+  "syntax_valid",
+  "unverified",
+  "invalid",
+  "rejected",
+]);
+
+export const outreachDraftStatusEnum = pgEnum("outreach_draft_status", [
+  "draft",
+  "pending_approval",
+  "approved",
+  "queued",
+  "sending",
+  "accepted",
+  "delivered",
+  "bounced",
+  "failed",
+  "cancelled",
+]);
+
+export const outreachContacts = pgTable(
+  "outreach_contacts",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateId: varchar("candidate_id", { length: 36 })
+      .notNull()
+      .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+    companyId: varchar("company_id", { length: 36 }).references(
+      () => companies.id,
+      { onDelete: "set null" }
+    ),
+    companyName: varchar("company_name", { length: 255 }).notNull(),
+    contactName: varchar("contact_name", { length: 255 }),
+    contactType: varchar("contact_type", { length: 100 }).default("careers"),
+    email: varchar("email", { length: 255 }).notNull(),
+    phone: varchar("phone", { length: 40 }),
+    sourceUrl: text("source_url"),
+    verificationStatus: emailVerificationStatusEnum("verification_status")
+      .notNull()
+      .default("unverified"),
+    verificationMethod: varchar("verification_method", { length: 100 }),
+    confidenceScore: integer("confidence_score").default(0),
+    discoveredAt: timestamp("discovered_at").notNull().defaultNow(),
+    lastCheckedAt: timestamp("last_checked_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("outreach_contacts_candidate_email_idx").on(
+      table.candidateId,
+      table.email
+    ),
+    index("outreach_contacts_company_idx").on(table.companyId),
+  ]
+);
+
+export const outreachCampaigns = pgTable("outreach_campaigns", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  candidateId: varchar("candidate_id", { length: 36 })
+    .notNull()
+    .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 255 }).notNull(),
+  targetRole: varchar("target_role", { length: 255 }),
+  status: varchar("status", { length: 50 }).notNull().default("draft"),
+  dailyLimit: integer("daily_limit").notNull().default(20),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const outreachDrafts = pgTable(
+  "outreach_drafts",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateId: varchar("candidate_id", { length: 36 })
+      .notNull()
+      .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+    campaignId: varchar("campaign_id", { length: 36 }).references(
+      () => outreachCampaigns.id,
+      { onDelete: "set null" }
+    ),
+    contactId: varchar("contact_id", { length: 36 }).references(
+      () => outreachContacts.id,
+      { onDelete: "set null" }
+    ),
+    recipientEmail: varchar("recipient_email", { length: 255 }).notNull(),
+    companyName: varchar("company_name", { length: 255 }).notNull(),
+    roleTitle: varchar("role_title", { length: 255 }).notNull(),
+    subject: varchar("subject", { length: 500 }).notNull(),
+    bodyText: text("body_text").notNull(),
+    bodyHtml: text("body_html").notNull(),
+    resumeDocumentId: varchar("resume_document_id", { length: 36 }).references(
+      () => documents.id,
+      { onDelete: "set null" }
+    ),
+    status: outreachDraftStatusEnum("status")
+      .notNull()
+      .default("pending_approval"),
+    approvedAt: timestamp("approved_at"),
+    sentAt: timestamp("sent_at"),
+    providerMessageId: varchar("provider_message_id", { length: 255 }),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("outreach_drafts_candidate_status_idx").on(
+      table.candidateId,
+      table.status
+    ),
+  ]
+);
+
+export const suppressionContacts = pgTable(
+  "suppression_contacts",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateId: varchar("candidate_id", { length: 36 })
+      .notNull()
+      .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    reason: varchar("reason", { length: 255 }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("suppression_candidate_email_idx").on(
+      table.candidateId,
+      table.email
+    ),
+  ]
+);
+
+
+// ─── MULTI-USER EMAIL ACCOUNTS ───────────────────────────────────────────────
+
+export const emailProviderEnum = pgEnum("email_provider", [
+  "smtp",
+  "gmail_oauth",
+]);
+
+export const userEmailAccounts = pgTable(
+  "user_email_accounts",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    candidateId: varchar("candidate_id", { length: 36 })
+      .notNull()
+      .references(() => candidateProfiles.id, { onDelete: "cascade" }),
+    provider: emailProviderEnum("provider").notNull().default("smtp"),
+    fromEmail: varchar("from_email", { length: 255 }).notNull(),
+    fromName: varchar("from_name", { length: 255 }),
+    smtpHost: varchar("smtp_host", { length: 255 }),
+    smtpPort: integer("smtp_port").default(587),
+    smtpUser: varchar("smtp_user", { length: 255 }),
+    encryptedPassword: text("encrypted_password"),
+    encryptedAccessToken: text("encrypted_access_token"),
+    encryptedRefreshToken: text("encrypted_refresh_token"),
+    isVerified: boolean("is_verified").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("user_email_accounts_candidate_idx").on(table.candidateId),
+  ]
+);
+
+
+// ─── SECURITY & COMPLIANCE AUDIT LOGS ────────────────────────────────────────
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: varchar("user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    action: varchar("action", { length: 120 }).notNull(),
+    resourceType: varchar("resource_type", { length: 80 }),
+    resourceId: varchar("resource_id", { length: 36 }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("audit_logs_user_created_idx").on(table.userId, table.createdAt),
+    index("audit_logs_action_idx").on(table.action),
+  ]
+);

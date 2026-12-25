@@ -16,22 +16,40 @@ export async function callGroq(
 
   const groq = new Groq({ apiKey });
 
-  const completion = await groq.chat.completions.create({
-    model: options?.model || "llama-3.3-70b-versatile",
-    max_tokens: options?.maxTokens || 4096,
-    temperature: options?.temperature ?? 0.3,
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userMessage },
-    ],
-  });
+  const model = options?.model || process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const maxRetries = 2;
+  let lastError: unknown;
 
-  const choice = completion.choices[0];
-  return {
-    content: choice.message.content || "",
-    inputTokens: completion.usage?.prompt_tokens || 0,
-    outputTokens: completion.usage?.completion_tokens || 0,
-  };
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const completion = await groq.chat.completions.create({
+        model,
+        max_tokens: options?.maxTokens || 4096,
+        temperature: options?.temperature ?? 0.3,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+      });
+
+      const choice = completion.choices[0];
+      return {
+        content: choice?.message?.content || "",
+        inputTokens: completion.usage?.prompt_tokens || 0,
+        outputTokens: completion.usage?.completion_tokens || 0,
+      };
+    } catch (err) {
+      lastError = err;
+      const status = (err as { status?: number })?.status;
+      if (attempt < maxRetries && (status === 429 || (status !== undefined && status >= 500))) {
+        await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("Groq request failed");
 }
 
 export async function callGroqJSON<T = Record<string, unknown>>(

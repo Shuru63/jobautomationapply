@@ -1,63 +1,45 @@
-import { callGemini, callGeminiJSON } from "./providers/gemini";
 import { callGroq, callGroqJSON } from "./providers/groq";
 import { callOpenRouter, callOpenRouterJSON } from "./providers/openrouter";
 import { callOllama, callOllamaJSON } from "./providers/ollama";
 
-export type AIProvider = "gemini" | "groq" | "openrouter" | "ollama";
+export type AIProvider = "groq" | "openrouter" | "ollama";
 
 export type AITask =
-  | "cv_parsing"         // Complex: Gemini or Claude
-  | "job_analysis"       // Complex: Gemini or Claude
-  | "resume_generation"  // Complex: Gemini or Claude
-  | "cover_letter"       // Complex: Gemini or Claude
-  | "interview_prep"     // Complex: Gemini or Claude
-  | "question_answer"    // Medium: Gemini or Claude
-  | "skill_extraction"   // Fast: Groq or Gemini Flash
-  | "classification"     // Fast: Groq
-  | "normalization"      // Fast: Groq
-  | "email_classify"     // Fast: Groq
-  | "dedup_assist";      // Fast: Groq
+  | "cv_parsing"
+  | "job_analysis"
+  | "resume_generation"
+  | "cover_letter"
+  | "interview_prep"
+  | "question_answer"
+  | "skill_extraction"
+  | "classification"
+  | "normalization"
+  | "email_classify"
+  | "email_generation"
+  | "company_research"
+  | "dedup_assist";
 
-// Which provider to use for each task type
-const TASK_PROVIDER_MAP: Record<AITask, AIProvider[]> = {
-  cv_parsing:        ["gemini", "openrouter"],
-  job_analysis:      ["gemini", "openrouter"],
-  resume_generation: ["gemini", "openrouter"],
-  cover_letter:      ["gemini", "openrouter"],
-  interview_prep:    ["gemini", "openrouter"],
-  question_answer:   ["gemini", "openrouter"],
-  skill_extraction:  ["groq", "gemini", "ollama"],
-  classification:    ["groq", "gemini", "ollama"],
-  normalization:     ["groq", "gemini", "ollama"],
-  email_classify:    ["groq", "gemini", "ollama"],
-  dedup_assist:      ["groq", "gemini", "ollama"],
-};
+// Groq is the primary and default provider for all tasks.
+// OpenRouter and Ollama are only used if explicitly configured via environment variables.
+const DEFAULT_PROVIDER_ORDER: AIProvider[] = ["groq", "openrouter", "ollama"];
 
-function getAvailableProviders(): AIProvider[] {
+function getConfiguredProviders(): AIProvider[] {
   const available: AIProvider[] = [];
-  if (process.env.GEMINI_API_KEY) available.push("gemini");
   if (process.env.GROQ_API_KEY) available.push("groq");
-  if (process.env.OPENROUTER_API_KEY) available.push("openrouter");
-  // Ollama only if explicitly configured or as last-resort fallback
-  if (process.env.OLLAMA_BASE_URL || available.length === 0) {
+  if (process.env.OPENROUTER_API_KEY && process.env.AI_ALLOW_FALLBACK === "true") {
+    available.push("openrouter");
+  }
+  if (process.env.OLLAMA_BASE_URL && process.env.AI_ALLOW_FALLBACK === "true") {
     available.push("ollama");
   }
   return available;
 }
 
-function selectProvider(task: AITask): AIProvider {
-  const available = getAvailableProviders();
-  const preferred = TASK_PROVIDER_MAP[task];
-
-  for (const provider of preferred) {
-    if (available.includes(provider)) return provider;
-  }
-
-  // Fallback chain
-  if (available.includes("gemini")) return "gemini";
+function selectProvider(): AIProvider {
+  const available = getConfiguredProviders();
   if (available.includes("groq")) return "groq";
-  if (available.includes("openrouter")) return "openrouter";
-  return "ollama";
+  if (available.length > 0) return available[0];
+  throw new Error("No AI provider configured. Set GROQ_API_KEY in your environment.");
 }
 
 export type AIRouterResponse = {
@@ -68,58 +50,69 @@ export type AIRouterResponse = {
   durationMs: number;
 };
 
-export async function routeAI(
-  task: AITask,
+export type AIRouterOptions = {
+  maxTokens?: number;
+  temperature?: number;
+  model?: string;
+  forceProvider?: AIProvider;
+};
+
+async function invokeText(
+  provider: AIProvider,
   systemPrompt: string,
   userMessage: string,
-  options?: { maxTokens?: number; temperature?: number; forceProvider?: AIProvider }
+  options?: AIRouterOptions
+): Promise<{ content: string; inputTokens: number; outputTokens: number }> {
+  switch (provider) {
+    case "groq":
+      return callGroq(systemPrompt, userMessage, options);
+    case "openrouter":
+      return callOpenRouter(systemPrompt, userMessage, options);
+    case "ollama":
+      return callOllama(systemPrompt, userMessage, options);
+  }
+}
+
+async function invokeJSON<T>(
+  provider: AIProvider,
+  systemPrompt: string,
+  userMessage: string,
+  options?: AIRouterOptions
+): Promise<{ data: T; inputTokens: number; outputTokens: number }> {
+  switch (provider) {
+    case "groq":
+      return callGroqJSON<T>(systemPrompt, userMessage, options);
+    case "openrouter":
+      return callOpenRouterJSON<T>(systemPrompt, userMessage, options);
+    case "ollama":
+      return callOllamaJSON<T>(systemPrompt, userMessage, options);
+  }
+}
+
+export async function routeAI(
+  _task: AITask,
+  systemPrompt: string,
+  userMessage: string,
+  options?: AIRouterOptions
 ): Promise<AIRouterResponse> {
-  const provider = options?.forceProvider || selectProvider(task);
+  const provider = options?.forceProvider || selectProvider();
   const startTime = Date.now();
+  const configured = getConfiguredProviders();
 
   try {
-    let result: { content: string; inputTokens: number; outputTokens: number };
-
-    switch (provider) {
-      case "gemini":
-        result = await callGemini(systemPrompt, userMessage, options);
-        break;
-      case "groq":
-        result = await callGroq(systemPrompt, userMessage, options);
-        break;
-      case "openrouter":
-        result = await callOpenRouter(systemPrompt, userMessage, options);
-        break;
-      case "ollama":
-        result = await callOllama(systemPrompt, userMessage, options);
-        break;
-    }
-
+    const result = await invokeText(provider, systemPrompt, userMessage, options);
     return {
       ...result,
       provider,
       durationMs: Date.now() - startTime,
     };
   } catch (err) {
-    // Try fallback providers
-    const fallbacks = TASK_PROVIDER_MAP[task].filter((p) => p !== provider);
+    const fallbacks = DEFAULT_PROVIDER_ORDER.filter(
+      (p) => p !== provider && configured.includes(p)
+    );
     for (const fallback of fallbacks) {
       try {
-        let result: { content: string; inputTokens: number; outputTokens: number };
-        switch (fallback) {
-          case "gemini":
-            result = await callGemini(systemPrompt, userMessage, options);
-            break;
-          case "groq":
-            result = await callGroq(systemPrompt, userMessage, options);
-            break;
-          case "openrouter":
-            result = await callOpenRouter(systemPrompt, userMessage, options);
-            break;
-          case "ollama":
-            result = await callOllama(systemPrompt, userMessage, options);
-            break;
-        }
+        const result = await invokeText(fallback, systemPrompt, userMessage, options);
         return { ...result, provider: fallback, durationMs: Date.now() - startTime };
       } catch {
         continue;
@@ -130,78 +123,33 @@ export async function routeAI(
 }
 
 export async function routeAIJSON<T = Record<string, unknown>>(
-  task: AITask,
+  _task: AITask,
   systemPrompt: string,
   userMessage: string,
-  options?: { maxTokens?: number; temperature?: number; forceProvider?: AIProvider }
+  options?: AIRouterOptions
 ): Promise<{ data: T } & AIRouterResponse> {
-  const provider = options?.forceProvider || selectProvider(task);
+  const provider = options?.forceProvider || selectProvider();
   const startTime = Date.now();
-
-  let result: { data: T; inputTokens: number; outputTokens: number };
-
-  switch (provider) {
-    case "gemini":
-      result = await callGeminiJSON<T>(systemPrompt, userMessage, options);
-      break;
-    case "groq":
-      result = await callGroqJSON<T>(systemPrompt, userMessage, options);
-      break;
-    case "openrouter":
-      result = await callOpenRouterJSON<T>(systemPrompt, userMessage, options);
-      break;
-    case "ollama":
-      result = await callOllamaJSON<T>(systemPrompt, userMessage, options);
-      break;
-  }
+  const configured = getConfiguredProviders();
 
   try {
-    let result: { data: T; inputTokens: number; outputTokens: number };
-
-    switch (provider) {
-      case "gemini":
-        result = await callGeminiJSON<T>(systemPrompt, userMessage, options);
-        break;
-      case "groq":
-        result = await callGroqJSON<T>(systemPrompt, userMessage, options);
-        break;
-      case "openrouter":
-        result = await callOpenRouterJSON<T>(systemPrompt, userMessage, options);
-        break;
-      case "ollama":
-        result = await callOllamaJSON<T>(systemPrompt, userMessage, options);
-        break;
-    }
-
+    const result = await invokeJSON<T>(provider, systemPrompt, userMessage, options);
     return {
-      ...result!,
-      content: JSON.stringify(result!.data),
+      ...result,
+      content: JSON.stringify(result.data),
       provider,
       durationMs: Date.now() - startTime,
     };
   } catch (err) {
-    // Try fallback providers
-    const fallbacks = TASK_PROVIDER_MAP[task].filter((p) => p !== provider);
+    const fallbacks = DEFAULT_PROVIDER_ORDER.filter(
+      (p) => p !== provider && configured.includes(p)
+    );
     for (const fallback of fallbacks) {
       try {
-        let result: { data: T; inputTokens: number; outputTokens: number };
-        switch (fallback) {
-          case "gemini":
-            result = await callGeminiJSON<T>(systemPrompt, userMessage, options);
-            break;
-          case "groq":
-            result = await callGroqJSON<T>(systemPrompt, userMessage, options);
-            break;
-          case "openrouter":
-            result = await callOpenRouterJSON<T>(systemPrompt, userMessage, options);
-            break;
-          case "ollama":
-            result = await callOllamaJSON<T>(systemPrompt, userMessage, options);
-            break;
-        }
+        const result = await invokeJSON<T>(fallback, systemPrompt, userMessage, options);
         return {
-          ...result!,
-          content: JSON.stringify(result!.data),
+          ...result,
+          content: JSON.stringify(result.data),
           provider: fallback,
           durationMs: Date.now() - startTime,
         };

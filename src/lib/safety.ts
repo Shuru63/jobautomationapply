@@ -1,4 +1,4 @@
-export type AutomationMode = "research" | "assisted" | "auto" | "manual";
+export type AutomationMode = "assisted" | "auto" | "manual";
 
 export type SafetyCheckResult = {
   passed: boolean;
@@ -139,10 +139,6 @@ export function checkJobSafety(
 
   if (passed) {
     switch (r.automationMode) {
-      case "research":
-        canAutoSubmit = false;
-        requiresApproval = true;
-        break;
       case "assisted":
         canAutoSubmit = false;
         requiresApproval = true;

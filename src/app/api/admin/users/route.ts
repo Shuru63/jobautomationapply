@@ -2,33 +2,30 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/db";
 import { users, applications, resumes, aiGenerations, automationRuns } from "@/db/schema";
-import { desc, ilike, or, count, sql } from "drizzle-orm";
+import { desc, ilike, or, count, sql, inArray } from "drizzle-orm";
 
 export async function GET(request: NextRequest) {
   try {
     const currentUser = await getCurrentUser();
-    
-    // Check admin role
     if (!currentUser || currentUser.role !== "admin") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { searchParams } = new URL(request.url);
-    const search = searchParams.get("search") || "";
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "10", 10);
+    const search = (searchParams.get("search") || "").trim();
+    const rawPage = Number.parseInt(searchParams.get("page") || "1", 10);
+    const rawLimit = Number.parseInt(searchParams.get("limit") || "10", 10);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 10;
     const offset = (page - 1) * limit;
 
-    // Search condition
-    let whereCondition = undefined;
-    if (search) {
-      whereCondition = or(
-        ilike(users.fullName, `%${search}%`),
-        ilike(users.email, `%${search}%`)
-      );
-    }
+    const whereCondition = search
+      ? or(
+          ilike(users.fullName, `%${search}%`),
+          ilike(users.email, `%${search}%`)
+        )
+      : undefined;
 
-    // Fetch paginated users
     const allUsers = await db.query.users.findMany({
       where: whereCondition,
       with: { profile: true },
@@ -37,26 +34,45 @@ export async function GET(request: NextRequest) {
       offset,
     });
 
-    // Total count for pagination
     const totalResult = await db.select({ count: count() }).from(users).where(whereCondition);
-    const totalUsers = totalResult[0].count;
+    const totalUsers = Number(totalResult[0]?.count ?? 0);
 
-    // For activity metrics, we can do parallel counts
-    const allApps = await db.query.applications.findMany({ columns: { candidateId: true } });
-    const allResumes = await db.query.resumes.findMany({ columns: { candidateId: true } });
-    const allAiGen = await db.query.aiGenerations.findMany({ columns: { candidateId: true } });
+    const candidateIds = allUsers
+      .map((u) => u.profile?.id)
+      .filter((id): id is string => Boolean(id));
+
+    const appCounts = new Map<string, number>();
+    const resumeCounts = new Map<string, number>();
+    const aiGenCounts = new Map<string, number>();
+
+    if (candidateIds.length > 0) {
+      const [appRows, resumeRows, aiRows] = await Promise.all([
+        db
+          .select({ candidateId: applications.candidateId, count: count() })
+          .from(applications)
+          .where(inArray(applications.candidateId, candidateIds))
+          .groupBy(applications.candidateId),
+        db
+          .select({ candidateId: resumes.candidateId, count: count() })
+          .from(resumes)
+          .where(inArray(resumes.candidateId, candidateIds))
+          .groupBy(resumes.candidateId),
+        db
+          .select({ candidateId: aiGenerations.candidateId, count: count() })
+          .from(aiGenerations)
+          .where(inArray(aiGenerations.candidateId, candidateIds))
+          .groupBy(aiGenerations.candidateId),
+      ]);
+
+      for (const row of appRows) appCounts.set(row.candidateId, Number(row.count));
+      for (const row of resumeRows) resumeCounts.set(row.candidateId, Number(row.count));
+      for (const row of aiRows) {
+        if (row.candidateId) aiGenCounts.set(row.candidateId, Number(row.count));
+      }
+    }
 
     const usersData = allUsers.map((u) => {
-      let appCount = 0;
-      let resumeCount = 0;
-      let aiGenCount = 0;
-
-      if (u.profile) {
-        appCount = allApps.filter(a => a.candidateId === u.profile!.id).length;
-        resumeCount = allResumes.filter(r => r.candidateId === u.profile!.id).length;
-        aiGenCount = allAiGen.filter(ai => ai.candidateId === u.profile!.id).length;
-      }
-
+      const cid = u.profile?.id;
       return {
         id: u.id,
         fullName: u.fullName,
@@ -66,41 +82,47 @@ export async function GET(request: NextRequest) {
         lastLoginAt: u.lastLoginAt,
         createdAt: u.createdAt,
         activity: {
-          applications: appCount,
-          resumes: resumeCount,
-          aiGenerations: aiGenCount,
-        }
+          applications: cid ? (appCounts.get(cid) ?? 0) : 0,
+          resumes: cid ? (resumeCounts.get(cid) ?? 0) : 0,
+          aiGenerations: cid ? (aiGenCounts.get(cid) ?? 0) : 0,
+        },
       };
     });
 
-    // System Telemetry 
-    const aiStats = await db.select({
-      totalInput: sql<number>`sum(input_tokens)`,
-      totalOutput: sql<number>`sum(output_tokens)`
-    }).from(aiGenerations);
+    const [aiStats, workerStats] = await Promise.all([
+      db
+        .select({
+          totalInput: sql<number>`coalesce(sum(input_tokens), 0)`,
+          totalOutput: sql<number>`coalesce(sum(output_tokens), 0)`,
+        })
+        .from(aiGenerations),
+      db
+        .select({
+          status: automationRuns.status,
+          count: count(),
+        })
+        .from(automationRuns)
+        .groupBy(automationRuns.status),
+    ]);
 
-    const workerStats = await db.select({
-      status: automationRuns.status,
-      count: count()
-    }).from(automationRuns).groupBy(automationRuns.status);
-
-    return NextResponse.json({ 
+    return NextResponse.json({
       users: usersData,
       pagination: {
         total: totalUsers,
         page,
         limit,
-        totalPages: Math.ceil(totalUsers / limit)
+        totalPages: Math.max(1, Math.ceil(totalUsers / limit)),
       },
       telemetry: {
         tokens: {
-          input: Number(aiStats[0]?.totalInput || 0),
-          output: Number(aiStats[0]?.totalOutput || 0)
+          input: Number(aiStats[0]?.totalInput ?? 0),
+          output: Number(aiStats[0]?.totalOutput ?? 0),
         },
-        workers: workerStats
-      }
+        workers: workerStats,
+      },
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    console.error("[GET /api/admin/users] Error:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

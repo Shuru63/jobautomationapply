@@ -11,9 +11,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!process.env.GROQ_API_KEY) {
     return NextResponse.json(
-      { error: "GEMINI_API_KEY is not configured" },
+      { error: "GROQ_API_KEY is not configured" },
       { status: 500 }
     );
   }
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       jobId,
       input: { jobId, resumeId },
       output: { coverLetterId: id },
-      model: "gemini-2.5-flash",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
     });
 
     return NextResponse.json({ id, content });

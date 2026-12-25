@@ -5,8 +5,18 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 
-const JWT_SECRET = process.env.JWT_SECRET || "job-agent-secret-key-change-in-production";
 const COOKIE_NAME = "job-agent-token";
+
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (secret && secret.length >= 16) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET environment variable must be set (min 16 chars) in production.");
+  }
+  return "dev-only-insecure-secret-change-me";
+}
 
 export type AuthUser = {
   id: string;
@@ -28,12 +38,17 @@ export async function verifyPassword(
 }
 
 export function generateToken(userId: string): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "7d" });
+  return jwt.sign({ userId }, getJwtSecret(), {
+    algorithm: "HS256",
+    expiresIn: "7d",
+  });
 }
 
 export function verifyToken(token: string): { userId: string } | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as { userId: string };
+    return jwt.verify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    }) as { userId: string };
   } catch {
     return null;
   }

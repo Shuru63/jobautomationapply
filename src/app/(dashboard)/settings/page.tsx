@@ -92,7 +92,7 @@ export default function SettingsPage() {
         </p>
         <div className="space-y-3">
           {[
-            { name: "Gemini (Google)", env: "GEMINI_API_KEY", role: "Primary for CV parsing, fast tasks", color: "blue" },
+            { name: "Groq AI", env: "GROQ_API_KEY", role: "Primary AI provider for all tasks", color: "blue" },
             { name: "Groq", env: "GROQ_API_KEY", role: "Fast processing, classification, normalization", color: "green" },
             { name: "OpenRouter", env: "OPENROUTER_API_KEY", role: "Fallback, access to multiple models", color: "orange" },
             { name: "Ollama (Local)", env: "OLLAMA_BASE_URL", role: "Local/private inference, no API key needed", color: "gray" },
@@ -111,7 +111,7 @@ export default function SettingsPage() {
         </div>
         <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
           <p className="text-xs text-blue-800">
-            <strong>AI Router:</strong> CV parsing → Gemini → OpenRouter. Fast tasks → Groq → Gemini → Ollama.
+            <strong>AI Router:</strong> Groq is the primary provider. OpenRouter / Ollama are only used when <code>AI_ALLOW_FALLBACK=true</code>.
             The router automatically falls back to the next provider if one fails.
           </p>
         </div>
@@ -310,7 +310,7 @@ export default function SettingsPage() {
           {[
             { label: "Next.js 16", desc: "App Router" },
             { label: "Drizzle ORM", desc: "PostgreSQL" },
-            { label: "Gemini AI", desc: "2.0 Flash" },
+            { label: "Groq AI", desc: "Llama 3.3 70B" },
             { label: "BullMQ", desc: "Background Jobs" },
             { label: "Playwright", desc: "Browser Automation" },
             { label: "Redis", desc: "Queue Backend" },

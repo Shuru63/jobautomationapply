@@ -80,7 +80,7 @@ export default function JobDetailPage() {
         fetchJob();
       } else {
         const data = await res.json();
-        alert(data.error || "Analysis failed. Make sure GEMINI_API_KEY is set.");
+        alert(data.error || "Analysis failed. Make sure GROQ_API_KEY is set.");
       }
     } catch {
       alert("Analysis failed");
@@ -123,7 +123,7 @@ export default function JobDetailPage() {
         router.push(`/resumes/${data.id}`);
       } else {
         const data = await res.json();
-        alert(data.error || "Resume generation failed. Make sure GEMINI_API_KEY is set.");
+        alert(data.error || "Resume generation failed. Make sure GROQ_API_KEY is set.");
       }
     } finally {
       setGeneratingResume(false);
